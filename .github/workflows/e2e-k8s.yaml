@@ -47,7 +47,7 @@ jobs:
           helm repo add jetstack https://charts.jetstack.io --force-update
           helm upgrade --install cert-manager jetstack/cert-manager \
             --namespace cert-manager --create-namespace \
-            --set crds.installCRDs=true \
+            --set crds.enabled=true \
             --wait --timeout 3m
 
       - name: Install kube-prometheus-stack
