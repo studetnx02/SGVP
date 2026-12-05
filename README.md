@@ -1,5 +1,7 @@
 # SGVP – Sistema de Gestión Veterinaria Paraíso
 
+[![CI](https://github.com/studetnx02/SGVP/actions/workflows/ci.yaml/badge.svg)](https://github.com/studetnx02/SGVP/actions/workflows/ci.yaml)
+
 Sistema de citas y atención de la **Veterinaria Paraíso – Pet Shop** (Lima).
 Proyecto final del curso integrador.
 
@@ -256,3 +258,166 @@ Los colores están como variables CSS al inicio de `src/styles.css`:
 El logo real está en `src/assets/logo.jpeg` (lo usan la barra superior, el login y la reserva)
 y una copia en `public/logo.jpeg` sirve como ícono de la pestaña del navegador.
 Si lo cambias, reemplaza **los dos archivos** conservando el nombre.
+
+---
+
+## Despliegue en Kubernetes
+
+El sistema se despliega sobre un clúster local **k3d** (K3s en Docker) con Traefik como
+Ingress Controller y TLS autofirmado vía cert-manager.
+
+### Prerrequisitos
+
+| Herramienta | Versión mínima |
+|---|---|
+| Docker | 24+ |
+| k3d | 5.6+ |
+| kubectl | 1.28+ |
+| Helm | 3.13+ |
+| kustomize | 5+ |
+
+### Inicio rápido
+
+```bash
+# 1. Generar los secretos (crea server/.env.k8s y el Secret de K8s)
+bash scripts/k8s/generar-secretos.sh
+
+# 2. Construir las imágenes
+docker build -t sgvp-api:local -f server/Dockerfile .
+docker build -t sgvp-web:local -f Dockerfile .
+
+# 3. Desplegar todo (clúster, cert-manager, monitoring, app)
+bash scripts/k8s/deploy-local.sh
+```
+
+### Arquitectura
+
+```
+                        ┌──────────────────────────────────┐
+   navegador ──HTTPS──▶ │  Traefik Ingress (sgvp.local)    │
+                        └──────┬──────────────┬────────────┘
+                               │              │
+                        ┌──────▼─────┐  ┌─────▼──────┐
+                        │  sgvp-web  │  │  sgvp-api   │
+                        │  (nginx)   │  │  :4000 app  │
+                        │  :80→8080  │  │  :9100 met  │
+                        └────────────┘  └──────┬──────┘
+                                               │
+                                        ┌──────▼──────┐
+                                        │   mailpit   │
+                                        │  :1025 SMTP │
+                                        │  :8025 UI   │
+                                        └─────────────┘
+   ┌─────────────────────────────────────────────────────┐
+   │  monitoring namespace                               │
+   │  Prometheus ◄── ServiceMonitor ──► sgvp-api:9100    │
+   │  Grafana (dashboard SGVP – Overview)                │
+   └─────────────────────────────────────────────────────┘
+```
+
+### URLs después del despliegue
+
+| Servicio | URL | Notas |
+|---|---|---|
+| Aplicación web | `https://sgvp.local` | Requiere `sgvp.local` en `/etc/hosts` apuntando a `127.0.0.1` |
+| Grafana | `kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80` | Usuario: `admin` / contraseña del chart |
+| Prometheus | `kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090` | |
+| Mailpit UI | `kubectl -n sgvp port-forward svc/mailpit 8025:8025` | Buzón de correos de prueba |
+
+## Monitoreo y Observabilidad
+
+### Métricas
+
+La API expone métricas de Prometheus en el puerto **9100** usando `prom-client`:
+
+- `http_requests_total` — contador de peticiones HTTP por método, ruta y código de estado
+- `http_request_duration_seconds` — histograma de latencia
+- Métricas por defecto de Node.js (memoria, event loop, GC)
+
+Un **ServiceMonitor** en el namespace `sgvp` le indica a Prometheus que raspe `sgvp-api:9100`.
+
+### Dashboard de Grafana
+
+El dashboard **"SGVP -- Overview"** (uid: `sgvp-overview`) muestra:
+
+- Tasa de peticiones por segundo
+- Latencia p50/p95/p99
+- Tasa de errores (5xx)
+- Uso de memoria y CPU del pod
+
+Se provisiona automáticamente como ConfigMap en el namespace `monitoring`.
+
+### Alertas
+
+El recurso **PrometheusRule** `sgvp-alerts` define 4 alertas:
+
+| Alerta | Condición |
+|---|---|
+| `SgvpApiDown` | La API no responde por más de 1 minuto |
+| `SgvpHighErrorRate` | Tasa de errores 5xx > 5% por 5 minutos |
+| `SgvpHighLatency` | Latencia p95 > 2 segundos por 5 minutos |
+| `SgvpPodRestarting` | Pod reiniciándose más de 3 veces en 15 minutos |
+
+### Logs
+
+La API usa **pino** para logging estructurado en JSON, compatible con herramientas
+de análisis de logs de Kubernetes. Cada línea incluye timestamp, nivel, mensaje y
+contexto de la petición.
+
+## Validación
+
+El directorio `scripts/validar/` contiene scripts de validación para verificar que el
+despliegue está completo y funcionando correctamente.
+
+### Ejecutar las validaciones
+
+```bash
+# Estado del clúster y los pods
+bash scripts/validar/validar-cluster.sh
+
+# Endpoints de la API y métricas
+bash scripts/validar/validar-endpoints.sh
+
+# Seguridad: NetworkPolicies, secrets, gitleaks
+bash scripts/validar/validar-seguridad.sh
+```
+
+### Qué verifica cada script
+
+| Script | Verificaciones |
+|---|---|
+| `validar-cluster.sh` | Clúster k3d existe, 2 nodos Ready, namespace `sgvp`, deployments de sgvp-api/sgvp-web/mailpit/cert-manager con réplicas listas, Prometheus y Grafana corriendo |
+| `validar-endpoints.sh` | Endpoints HTTPS (`/healthz`, `/readyz`, `/api/salud`, `/`), certificado TLS válido, endpoint de métricas (`:9100/metrics`), target de Prometheus activo |
+| `validar-seguridad.sh` | NetworkPolicy bloquea acceso cross-namespace, servicios son ClusterIP, `/metrics` no expuesto vía ingress, Secret `sgvp-secrets` con claves `DATABASE_URL` y `JWT_SECRET`, gitleaks sin fugas |
+
+Cada script imprime `[PASS]` o `[FAIL]` por cada comprobación y devuelve código de salida
+distinto de cero si alguna falla.
+
+## CI/CD
+
+### ci.yaml -- Pipeline de integración continua
+
+Se ejecuta en cada push y pull request. Pasos:
+
+1. **hadolint** -- Lint de los Dockerfiles
+2. **kubeconform** -- Validación de los manifiestos K8s contra los esquemas oficiales
+3. **gitleaks** -- Escaneo de secretos en el código fuente
+4. **build** -- Construcción de las imágenes Docker (sgvp-api y sgvp-web)
+5. **push a GHCR** -- Publicación de imágenes en GitHub Container Registry (solo en `main`)
+
+### e2e-k8s.yaml -- Pruebas end-to-end en Kubernetes
+
+Levanta un clúster k3d efímero en el runner de GitHub Actions:
+
+1. Crea el clúster k3d con la misma configuración que el local
+2. Importa las imágenes Docker al clúster
+3. Ejecuta `deploy-local.sh` para desplegar toda la stack
+4. Verifica que los pods están corriendo y los endpoints responden
+5. Destruye el clúster al finalizar
+
+### Seguridad en el repositorio
+
+- **5 NetworkPolicies** en el namespace `sgvp` que restringen el tráfico entre pods
+  y bloquean acceso desde otros namespaces
+- Los secretos se generan localmente con `generar-secretos.sh` y nunca se versionan
+- El certificado TLS se emite automáticamente vía cert-manager con un CA autofirmado
