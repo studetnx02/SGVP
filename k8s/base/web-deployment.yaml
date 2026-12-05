@@ -6,7 +6,7 @@ metadata:
   labels:
     app: sgvp-web
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels:
       app: sgvp-web
@@ -15,6 +15,7 @@ spec:
       labels:
         app: sgvp-web
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: sgvp-web
           image: ghcr.io/studetnx02/sgvp-web:latest
@@ -33,6 +34,14 @@ spec:
               port: 8080
             initialDelaySeconds: 5
             periodSeconds: 15
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: false
           resources:
             requests:
               cpu: 50m

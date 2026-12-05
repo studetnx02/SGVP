@@ -12,6 +12,7 @@ const { metricsMiddleware } = require('./metrics');
 
 const logger = pino({
   level: process.env.LOG_LEVEL || 'info',
+  redact: ['req.headers.authorization', 'req.headers.cookie', 'req.body.clave', 'req.body.password'],
   ...(process.env.NODE_ENV !== 'production' && {
     transport: { target: 'pino/file', options: { destination: 1 } },
   }),
@@ -43,6 +44,12 @@ const origenesPermitidos = (process.env.CORS_ORIGIN || 'http://localhost:5180')
   .filter(Boolean);
 app.use(cors({ origin: origenesPermitidos }));
 app.use(express.json());
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ mensaje: 'JSON inválido en el cuerpo de la solicitud.' });
+  }
+  next(err);
+});
 app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/healthz' || req.url === '/readyz' } }));
 app.use(metricsMiddleware);
 

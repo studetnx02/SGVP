@@ -15,6 +15,7 @@ spec:
       labels:
         app: mailpit
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: mailpit
           image: axllent/mailpit:latest
@@ -23,6 +24,12 @@ spec:
               containerPort: 1025
             - name: http
               containerPort: 8025
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           resources:
             requests:
               cpu: 25m
