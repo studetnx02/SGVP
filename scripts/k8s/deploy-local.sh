@@ -37,7 +37,7 @@ else
   echo "[+] Instalando cert-manager..."
   helm install cert-manager jetstack/cert-manager \
     --namespace cert-manager --create-namespace \
-    --set crds.installCRDs=true \
+    --set crds.enabled=true \
     --wait
 fi
 
@@ -90,13 +90,19 @@ fi
 echo "[+] Aplicando manifests (kustomize overlay local)..."
 kubectl apply -k "$PROJECT_DIR/k8s/overlays/local/"
 
-# 8. Wait for rollout
+# 8. Apply monitoring configs
+echo "[+] Aplicando configuraciones de monitoreo..."
+kubectl apply -f "$PROJECT_DIR/k8s/monitoring/prometheus-rules.yaml"
+kubectl apply -f "$PROJECT_DIR/k8s/monitoring/alertmanager-config.yaml"
+kubectl apply -f "$PROJECT_DIR/k8s/monitoring/grafana-dashboard-configmap.yaml"
+
+# 9. Wait for rollout
 echo "[+] Esperando rollout de sgvp-api..."
 kubectl rollout status deployment/sgvp-api -n sgvp --timeout=120s || true
 echo "[+] Esperando rollout de sgvp-web..."
 kubectl rollout status deployment/sgvp-web -n sgvp --timeout=120s || true
 
-# 9. /etc/hosts
+# 10. /etc/hosts
 if grep -q "sgvp.local" /etc/hosts; then
   echo "[ok] sgvp.local ya está en /etc/hosts."
 else
