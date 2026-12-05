@@ -54,9 +54,18 @@ El workflow `ci.yaml` se ejecuta en push a main y feature branches, y en pull re
 
 Para produccion cambiaria: (1) PostgreSQL gestionado (ya usamos Neon, pero con backups y failover); (2) cert-manager con ClusterIssuer ACME (Let's Encrypt) en vez de self-signed; (3) External Secrets Operator para obtener secretos de un vault externo; (4) HPA (Horizontal Pod Autoscaler) para escalar la API segun carga; (5) SMTP real (SES o SendGrid) en vez de Mailpit; (6) Politicas de Egress en NetworkPolicies; (7) Pod Security Standards (restricted); (8) RBAC mas granular; (9) Un cluster en la nube (EKS, GKE o AKS) con multiples nodos.
 
-## 13. Como escalarias la API con HPA?
+## 13. Como funciona el HPA que implementaste?
 
-Crearia un HorizontalPodAutoscaler que observe el CPU o metricas custom de la API. Ejemplo: si el uso promedio de CPU supera 70%, HPA incrementa las replicas automaticamente (hasta un maximo definido). Kubernetes distribuye el trafico entre las replicas via el Service. Para metricas custom (como requests por segundo), se necesitaria el Prometheus Adapter que expone metricas de Prometheus como metricas de Kubernetes. El Deployment ya tiene `resources.requests` definidos, que es un prerequisito para que HPA funcione.
+El proyecto tiene dos HorizontalPodAutoscalers desplegados en el namespace `sgvp`:
+
+- **sgvp-api:** escala entre 1 y 4 replicas cuando el uso promedio de CPU supera el 70%.
+- **sgvp-web:** escala entre 2 y 6 replicas con el mismo umbral de 70%.
+
+El umbral de 70% es estandar en la industria: deja un 30% de margen antes de la saturacion, suficiente para absorber picos breves sin que la latencia se degrade. El minimo de 2 para web garantiza alta disponibilidad (si un pod cae, el otro sigue sirviendo); el maximo de 4 para la API se ajusta a la capacidad del cluster de 2 nodos.
+
+El comportamiento de escalado tiene politicas asimetricas: scale-up rapido (hasta 2 pods cada 60s, estabilizacion 30s) y scale-down lento (1 pod cada 60s, estabilizacion 120s) para evitar flapping ante carga intermitente.
+
+Los prerequisitos ya estan cubiertos: metrics-server corre en el cluster (viene con k3d/K3s) y los Deployments tienen `resources.requests.cpu` definidos, que es lo que el HPA usa para calcular el porcentaje de uso. Se verifica con `kubectl -n sgvp get hpa`.
 
 ## 14. Cual es la diferencia entre liveness probe y readiness probe?
 

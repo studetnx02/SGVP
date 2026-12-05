@@ -364,6 +364,33 @@ La API usa **pino** para logging estructurado en JSON, compatible con herramient
 de análisis de logs de Kubernetes. Cada línea incluye timestamp, nivel, mensaje y
 contexto de la petición.
 
+## Escalabilidad y Autoescalado
+
+El proyecto implementa Horizontal Pod Autoscaler (HPA) para escalar automáticamente los servicios bajo carga:
+
+| Servicio | Métrica | Umbral | Min | Máx |
+|----------|---------|--------|-----|-----|
+| sgvp-api | CPU | 70% | 1 | 4 |
+| sgvp-web | CPU | 70% | 2 | 6 |
+
+### Verificar estado del HPA
+
+```bash
+kubectl -n sgvp get hpa
+```
+
+### Recursos asignados
+
+| Servicio | CPU request | CPU limit | Mem request | Mem limit |
+|----------|------------|-----------|-------------|-----------|
+| sgvp-api | 100m | 500m | 128Mi | 256Mi |
+| sgvp-web | 50m | 200m | 64Mi | 128Mi |
+
+### Comportamiento de escalado
+
+- **Scale-up:** Hasta 2 pods cada 60s, estabilización 30s
+- **Scale-down:** 1 pod cada 60s, estabilización 120s (evita flapping)
+
 ## Validación
 
 El directorio `scripts/validar/` contiene scripts de validación para verificar que el
