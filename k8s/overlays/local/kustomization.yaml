@@ -12,3 +12,10 @@ resources:
   - network-policies/allow-api-mailpit.yaml
   - mailpit/deployment.yaml
   - mailpit/service.yaml
+images:
+  - name: ghcr.io/studetnx02/sgvp-api
+    newName: sgvp-api
+    newTag: local
+  - name: ghcr.io/studetnx02/sgvp-web
+    newName: sgvp-web
+    newTag: local

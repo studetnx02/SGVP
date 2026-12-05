@@ -43,6 +43,7 @@ spec:
             periodSeconds: 15
           securityContext:
             runAsNonRoot: true
+            runAsUser: 100
             allowPrivilegeEscalation: false
             capabilities:
               drop:
