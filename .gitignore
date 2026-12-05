@@ -1,0 +1,15 @@
+node_modules
+dist
+.vite
+server/.env
+server/.env.k8s
+server/.env.k8s.bak
+*.env.k8s*
+server/node_modules
+.env
+.env.local
+k8s/**/secret*.yaml
+!k8s/**/secret*.example.yaml
+*.pem
+*.key
+kubeconfig*
