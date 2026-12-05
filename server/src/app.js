@@ -3,9 +3,19 @@
 
 const express = require('express');
 const cors = require('cors');
+const pino = require('pino');
+const pinoHttp = require('pino-http');
 const swaggerUi = require('swagger-ui-express');
 const ErrorHttp = require('./utils/ErrorHttp');
 const especificacionApi = require('./docs/openapi');
+const { metricsMiddleware } = require('./metrics');
+
+const logger = pino({
+  level: process.env.LOG_LEVEL || 'info',
+  ...(process.env.NODE_ENV !== 'production' && {
+    transport: { target: 'pino/file', options: { destination: 1 } },
+  }),
+});
 
 const authRoutes = require('./routes/auth.routes');
 const serviciosRoutes = require('./routes/servicios.routes');
@@ -33,7 +43,11 @@ const origenesPermitidos = (process.env.CORS_ORIGIN || 'http://localhost:5180')
   .filter(Boolean);
 app.use(cors({ origin: origenesPermitidos }));
 app.use(express.json());
+app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/healthz' || req.url === '/readyz' } }));
+app.use(metricsMiddleware);
 
+app.get('/healthz', (req, res) => res.json({ status: 'ok' }));
+app.get('/readyz', (req, res) => res.json({ status: 'ok' }));
 app.get('/api/salud', (req, res) => res.json({ ok: true }));
 
 // Documentación interactiva (Swagger UI). La raíz redirige ahí para que abrir
@@ -80,8 +94,9 @@ app.use((error, req, res, next) => {
     return res.status(409).json({ mensaje: 'La operación no cumple una regla de la base de datos.' });
   }
 
-  console.error(error);
+  req.log.error(error, 'Unhandled error');
   res.status(500).json({ mensaje: 'Ocurrió un error inesperado en el servidor.' });
 });
 
+app.logger = logger;
 module.exports = app;

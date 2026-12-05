@@ -1,0 +1,40 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: sgvp-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: sgvp.rules
+      rules:
+        - alert: SgvpApiHighErrorRate
+          expr: sum(rate(http_requests_total{status_code=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) > 0.05
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "SGVP API error rate > 5%"
+            description: "Error rate is {{ $value | humanizePercentage }}"
+        - alert: SgvpApiHighLatency
+          expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) > 1
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "SGVP API p95 latency > 1s"
+        - alert: SgvpApiDown
+          expr: up{job="sgvp-api"} == 0
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "SGVP API is down"
+        - alert: SgvpHighMemoryUsage
+          expr: process_resident_memory_bytes{job="sgvp-api"} > 200 * 1024 * 1024
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "SGVP API memory > 200MB"

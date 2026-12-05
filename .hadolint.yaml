@@ -1,0 +1,2 @@
+ignored:
+  - DL3018  # apk add without pinning versions

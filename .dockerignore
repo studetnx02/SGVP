@@ -1,0 +1,10 @@
+node_modules
+server/node_modules
+.git
+dist
+.env*
+server/.env*
+*.md
+docs/
+k8s/
+.vite

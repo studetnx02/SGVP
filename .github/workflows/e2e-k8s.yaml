@@ -1,0 +1,129 @@
+name: E2E K8s
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'k8s/**'
+      - 'Dockerfile.*'
+      - '.github/workflows/e2e-k8s.yaml'
+
+env:
+  REGISTRY: ghcr.io
+  API_IMAGE: ghcr.io/${{ github.repository_owner }}/sgvp-api
+  WEB_IMAGE: ghcr.io/${{ github.repository_owner }}/sgvp-web
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install k3d
+        run: curl -s https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh | bash
+
+      - name: Create k3d cluster
+        run: |
+          k3d cluster create sgvp-ci \
+            --servers 1 \
+            --agents 1 \
+            -p "80:80@loadbalancer" \
+            -p "443:443@loadbalancer" \
+            --wait
+
+      - name: Build and import images
+        run: |
+          docker build -f Dockerfile.api -t sgvp-api:ci .
+          docker build -f Dockerfile.web -t sgvp-web:ci .
+          k3d image import sgvp-api:ci sgvp-web:ci -c sgvp-ci
+
+      - name: Install cert-manager
+        run: |
+          helm repo add jetstack https://charts.jetstack.io --force-update
+          helm upgrade --install cert-manager jetstack/cert-manager \
+            --namespace cert-manager --create-namespace \
+            --set crds.installCRDs=true \
+            --wait --timeout 3m
+
+      - name: Install kube-prometheus-stack
+        run: |
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update
+          helm upgrade --install kube-prometheus-stack prometheus-community/kube-prometheus-stack \
+            --namespace monitoring --create-namespace \
+            --set prometheus.prometheusSpec.serviceMonitorSelectorNilUsesHelmValue=false \
+            --set grafana.adminPassword=admin \
+            --wait --timeout 5m
+
+      - name: Apply K8s manifests
+        run: |
+          kubectl apply -k k8s/overlays/local/
+          kubectl -n sgvp create secret generic sgvp-secrets \
+            --from-literal=DATABASE_URL=postgresql://test:test@localhost/test \
+            --from-literal=JWT_SECRET=ci-test-secret-not-real \
+            --from-literal=DEMO_PASSWORD=CiTest2026 \
+            --from-literal=SMTP_PASS=ci-smtp-pass \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Patch images to local builds
+        run: |
+          kubectl -n sgvp set image deployment/sgvp-api sgvp-api=sgvp-api:ci
+          kubectl -n sgvp set image deployment/sgvp-web sgvp-web=sgvp-web:ci
+
+      - name: Wait for rollout
+        run: |
+          kubectl -n sgvp rollout status deployment/sgvp-api --timeout=120s
+          kubectl -n sgvp rollout status deployment/sgvp-web --timeout=120s
+
+      - name: Verify API health
+        run: |
+          API_IP=$(kubectl -n sgvp get svc sgvp-api -o jsonpath='{.spec.clusterIP}')
+          kubectl run curl-test --image=curlimages/curl --rm -i --restart=Never -- \
+            curl -sf http://${API_IP}:4000/healthz
+          echo "API healthz: OK"
+
+      - name: Verify Web health
+        run: |
+          WEB_IP=$(kubectl -n sgvp get svc sgvp-web -o jsonpath='{.spec.clusterIP}')
+          kubectl run curl-web --image=curlimages/curl --rm -i --restart=Never -- \
+            curl -sf http://${WEB_IP}/healthz
+          echo "Web healthz: OK"
+
+      - name: Verify metrics endpoint
+        run: |
+          API_IP=$(kubectl -n sgvp get svc sgvp-api -o jsonpath='{.spec.clusterIP}')
+          kubectl run curl-metrics --image=curlimages/curl --rm -i --restart=Never -- \
+            curl -sf http://${API_IP}:9100/metrics | head -20
+          echo "Metrics endpoint: OK"
+
+      - name: Verify Mailpit
+        run: |
+          MAILPIT_IP=$(kubectl -n sgvp get svc mailpit -o jsonpath='{.spec.clusterIP}')
+          kubectl run curl-mailpit --image=curlimages/curl --rm -i --restart=Never -- \
+            curl -sf http://${MAILPIT_IP}:8025/api/v1/messages
+          echo "Mailpit: OK"
+
+      - name: Verify Prometheus target
+        run: |
+          PROM_IP=$(kubectl -n monitoring get svc kube-prometheus-stack-prometheus -o jsonpath='{.spec.clusterIP}')
+          kubectl run curl-prom --image=curlimages/curl --rm -i --restart=Never -- \
+            curl -sf "http://${PROM_IP}:9090/api/v1/targets" | jq '.data.activeTargets[] | select(.labels.job == "sgvp-api") | .health'
+          echo "Prometheus target check done"
+
+      - name: Collect evidence
+        if: always()
+        run: |
+          echo "=== Pods ==="
+          kubectl get pods -A
+          echo "=== SGVP Events ==="
+          kubectl -n sgvp get events --sort-by='.lastTimestamp' | tail -20
+          echo "=== API Logs ==="
+          kubectl -n sgvp logs deployment/sgvp-api --tail=30 || true
+
+      - name: Cleanup
+        if: always()
+        run: k3d cluster delete sgvp-ci
