@@ -12,7 +12,7 @@ check "TLS certificate valid" "echo | openssl s_client -connect 127.0.0.1:443 -s
 # Metrics (via pod exec to avoid needing port-forward)
 API_POD=$(kubectl -n sgvp get pod -l app=sgvp-api -o jsonpath='{.items[0].metadata.name}')
 check "Metrics endpoint" "kubectl -n sgvp exec $API_POD -- wget -qO- http://localhost:9100/metrics | grep -q http_requests_total"
-check "Prometheus target up" "kubectl -n monitoring exec statefulset/prometheus-kube-prometheus-stack-prometheus -- wget -qO- 'http://localhost:9090/api/v1/targets?state=active' 2>/dev/null | grep -q sgvp-api"
+check "Prometheus target up" "kubectl -n monitoring port-forward statefulset/prometheus-kube-prometheus-stack-prometheus 19090:9090 &>/dev/null & PF_PID=\$!; sleep 2; curl -sf 'http://localhost:19090/api/v1/targets?state=active' 2>/dev/null | grep -q sgvp-api; RC=\$?; kill \$PF_PID 2>/dev/null; exit \$RC"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"

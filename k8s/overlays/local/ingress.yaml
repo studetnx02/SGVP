@@ -22,20 +22,6 @@ spec:
                 name: sgvp-api
                 port:
                   number: 4000
-          - path: /healthz
-            pathType: Exact
-            backend:
-              service:
-                name: sgvp-api
-                port:
-                  number: 4000
-          - path: /readyz
-            pathType: Exact
-            backend:
-              service:
-                name: sgvp-api
-                port:
-                  number: 4000
           - path: /
             pathType: Prefix
             backend:

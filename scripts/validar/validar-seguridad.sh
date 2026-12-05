@@ -20,7 +20,7 @@ check "Secret has DATABASE_URL" "kubectl -n sgvp get secret sgvp-secrets -o json
 check "Secret has JWT_SECRET" "kubectl -n sgvp get secret sgvp-secrets -o jsonpath='{.data.JWT_SECRET}' | base64 -d | grep -q ."
 
 # gitleaks
-check "gitleaks clean" "gitleaks detect --no-git -v --exit-code 0 2>&1 | grep -q 'no leaks found'"
+check "gitleaks clean" "gitleaks detect -v 2>&1 | grep -q 'no leaks found'"
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
