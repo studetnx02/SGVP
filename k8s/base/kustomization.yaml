@@ -9,3 +9,5 @@ resources:
   - api-servicemonitor.yaml
   - web-deployment.yaml
   - web-service.yaml
+  - api-hpa.yaml
+  - web-hpa.yaml

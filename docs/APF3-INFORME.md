@@ -221,3 +221,48 @@ kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
 | gitleaks | 0 hallazgos en historial |
 | hadolint | 0 warnings |
 | kubeconform | 6 valid, 0 invalid |
+
+---
+
+## 6. Criterio 3 -- Escalabilidad (HPA)
+
+### 6.1 Configuracion del Horizontal Pod Autoscaler
+
+Se implementaron dos recursos HPA en `k8s/base/` para escalar automaticamente los servicios bajo carga:
+
+| Servicio | Metrica | Umbral | Min replicas | Max replicas |
+|----------|---------|--------|--------------|--------------|
+| sgvp-api | CPU | 70% | 1 | 4 |
+| sgvp-web | CPU | 70% | 2 | 6 |
+
+### 6.2 Justificacion de los parametros
+
+- **Umbral de CPU al 70%:** Es el estandar de la industria. Un umbral mas bajo (50%) provocaria escalados innecesarios; uno mas alto (90%) no dejaria margen antes de la saturacion. El 70% permite que el pod absorba picos breves sin escalar, pero actua antes de que la latencia se degrade.
+
+- **sgvp-api min=1, max=4:** El minimo de 1 garantiza disponibilidad base. El maximo de 4 se ajusta a la capacidad de un cluster de 2 nodos (1 server + 1 agent), evitando que los pods compitan por recursos con el sistema y el stack de monitoring.
+
+- **sgvp-web min=2, max=6:** El minimo de 2 asegura alta disponibilidad (HA) del frontend: si un pod falla, el otro sigue sirviendo. El maximo de 6 es mayor que el de la API porque nginx sirve contenido estatico con un footprint de CPU y memoria muy bajo (50m CPU request, 64Mi RAM), permitiendo mas replicas por nodo.
+
+### 6.3 Comportamiento de escalado
+
+Se configuraron politicas de escalado para evitar oscilaciones (flapping):
+
+- **Scale-up:** Hasta 2 pods nuevos cada 60 segundos, con ventana de estabilizacion de 30 segundos.
+- **Scale-down:** Maximo 1 pod removido cada 60 segundos, con ventana de estabilizacion de 120 segundos.
+
+La estabilizacion asimetrica (30s up vs 120s down) es deliberada: se escala rapido ante carga creciente pero se reduce lentamente para absorber posibles picos recurrentes.
+
+### 6.4 Prerequisitos de infraestructura
+
+- **metrics-server:** Desplegado en el cluster (incluido en k3d/K3s), provee las metricas de CPU que el controlador HPA consulta via la API `metrics.k8s.io`.
+- **Resource requests:** Los Deployments de sgvp-api y sgvp-web tienen `resources.requests.cpu` definidos, requisito obligatorio para que el HPA calcule el porcentaje de uso.
+
+### 6.5 Verificacion
+
+```bash
+# Ver estado de los HPAs
+kubectl -n sgvp get hpa
+
+# Ver detalle del HPA de la API
+kubectl -n sgvp describe hpa sgvp-api
+```
