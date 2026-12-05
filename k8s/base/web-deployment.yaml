@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sgvp-web
+  namespace: sgvp
+  labels:
+    app: sgvp-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sgvp-web
+  template:
+    metadata:
+      labels:
+        app: sgvp-web
+    spec:
+      containers:
+        - name: sgvp-web
+          image: ghcr.io/studetnx02/sgvp-web:latest
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi

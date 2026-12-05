@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sgvp-api
+  namespace: sgvp
+  labels:
+    app: sgvp-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sgvp-api
+  template:
+    metadata:
+      labels:
+        app: sgvp-api
+    spec:
+      containers:
+        - name: sgvp-api
+          image: ghcr.io/studetnx02/sgvp-api:latest
+          ports:
+            - name: http
+              containerPort: 4000
+            - name: metrics
+              containerPort: 9100
+          envFrom:
+            - configMapRef:
+                name: sgvp-config
+            - secretRef:
+                name: sgvp-secrets
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 4000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 4000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi

@@ -1,0 +1,45 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sgvp-ingress
+  namespace: sgvp
+  annotations:
+    cert-manager.io/issuer: sgvp-ca-issuer
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - sgvp.local
+      secretName: sgvp-tls
+  rules:
+    - host: sgvp.local
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: sgvp-api
+                port:
+                  number: 4000
+          - path: /healthz
+            pathType: Exact
+            backend:
+              service:
+                name: sgvp-api
+                port:
+                  number: 4000
+          - path: /readyz
+            pathType: Exact
+            backend:
+              service:
+                name: sgvp-api
+                port:
+                  number: 4000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sgvp-web
+                port:
+                  number: 80

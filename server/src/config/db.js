@@ -8,9 +8,21 @@ const { Pool, types } = require('pg');
 // El front además espera fechas como texto plano ('YYYY-MM-DD'), no ISO completo.
 types.setTypeParser(types.builtins.DATE, (valor) => valor);
 
+const { dbQueryDuration } = require('../metrics');
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }, // Neon exige SSL
 });
+
+const originalQuery = pool.query.bind(pool);
+pool.query = async function (...args) {
+  const end = dbQueryDuration.startTimer({ operation: 'query' });
+  try {
+    return await originalQuery(...args);
+  } finally {
+    end();
+  }
+};
 
 module.exports = pool;

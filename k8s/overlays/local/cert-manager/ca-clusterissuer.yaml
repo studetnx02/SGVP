@@ -1,0 +1,8 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: sgvp-ca-issuer
+  namespace: sgvp
+spec:
+  ca:
+    secretName: sgvp-ca-key-pair

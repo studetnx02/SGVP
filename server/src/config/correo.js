@@ -7,6 +7,7 @@
 // imprime el enlace para verlo tal cual quedó. Ideal para la demo.
 
 const nodemailer = require('nodemailer');
+const { emailsSentTotal } = require('../metrics');
 
 let transportePrometido = null;
 
@@ -59,8 +60,10 @@ async function enviarCorreo({ para, asunto, html }) {
     } else {
       console.log(`Correo enviado a ${para}`);
     }
+    emailsSentTotal.inc({ status: 'success' });
     return { enviado: true, urlPrevisualizacion };
   } catch (error) {
+    emailsSentTotal.inc({ status: 'error' });
     console.error(`No se pudo enviar el correo a ${para}:`, error.message);
     return { enviado: false, urlPrevisualizacion: null };
   }

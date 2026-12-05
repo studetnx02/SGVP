@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sgvp-config
+  namespace: sgvp
+data:
+  PORT: "4000"
+  METRICS_PORT: "9100"
+  JWT_EXPIRES_IN: "8h"
+  LOGIN_MAX_FALLOS_CUENTA: "3"
+  LOGIN_MAX_FALLOS_IP: "10"
+  LOGIN_BLOQUEO_MINUTOS: "15"
+  LOG_LEVEL: "info"
+  NODE_ENV: "production"
+  CORS_ORIGIN: "https://sgvp.local"
+  SMTP_HOST: "mailpit.sgvp.svc.cluster.local"
+  SMTP_PORT: "1025"
+  SMTP_USER: ""
+  CORREO_REMITENTE: "Veterinaria Paraíso <no-responder@veterinariaparaiso.pe>"
